@@ -1,4 +1,7 @@
+import { cn } from "@/lib/utils";
 import { getEmailSetup, senderAlerts } from "@/lib/sender-data";
+import { isUnmatched, latestReceivedAt, markNotificationRead, pendingCustomerMessages, processDueAcks, useNow } from "@/lib/reply-data";
+import { elapsed, useReplyScope } from "@/components/reply-shared";
 import { useStrategies } from "@/lib/strategy-context";
 import { accounts, clientName } from "@/lib/payflow-data";
 import { Link, useNavigate, useLocation } from "@tanstack/react-router";
@@ -64,21 +67,21 @@ const navGroups = [
     items: [
       { to: "/clients", label: "Clients", icon: Building2 },
       { to: "/accounts", label: "Accounts / Cases", icon: FolderKanban },
-      { to: "/human-review", label: "Human Review", icon: UserCheck },
+      { to: "/human-review", label: "Human Review", icon: UserCheck, permission: "View Human Reviews" },
     ],
   },
   {
     label: "AI Operations",
     items: [
-      { to: "/strategies", label: "Strategies / Workflows", icon: RouteIcon },
+      { to: "/strategies", label: "Strategies / Workflows", icon: RouteIcon, permission: "View Workflows" },
       { to: "/communications", label: "Communications", icon: MessageSquare },
     ],
   },
   {
     label: "Governance",
     items: [
-      { to: "/rules", label: "Rules (System+Client)", icon: Scale },
-      { to: "/compliance", label: "Compliance Rules", icon: ShieldCheck },
+      { to: "/rules", label: "Rules (System+Client)", icon: Scale, permission: "View Rules" },
+      { to: "/compliance", label: "Compliance Rules", icon: ShieldCheck, permission: "View Rules" },
       { to: "/compliance-audit", label: "Compliance Audit Log", icon: History, adminOnly: true },
     ],
   },
@@ -185,9 +188,13 @@ function UserMenu({ compact = false }: { compact?: boolean }) {
           <span className="flex-1">Supervisor · Zeeshan</span>
           {role === "supervisor" && <span className="text-xs text-primary">Active</span>}
         </DropdownMenuItem>
+        <DropdownMenuItem onClick={() => setRole("agent")}>
+          <span className="flex-1">Collection Agent · Maya</span>
+          {role === "agent" && <span className="text-xs text-primary">Active</span>}
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuLabel className="text-[11px] font-normal text-muted-foreground">
-          Supervisors only see assigned clients.
+          Supervisors and Collection Agents only see assigned clients.
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem
@@ -222,7 +229,23 @@ function ReviewBell() {
   const senderIssues = visibleClients.flatMap((c) =>
     senderAlerts(getEmailSetup(c.id, c.config), c.config.channels.email).map((text) => ({ client: c, text })),
   );
-  const totalAwaiting = counts.awaiting + pendingAdaptive + senderIssues.length;
+  // Customer replies: the pending-response notification stays until an agent replies or closes,
+  // for every authorized user; reading it or an automated acknowledgment never resolves it.
+  const { convs, ackOf, settingsFor, userId, userName: me } = useReplyScope();
+  const now = useNow();
+  useEffect(() => {
+    if (now !== null) processDueAcks(now, settingsFor);
+  }, [now]); // eslint-disable-line react-hooks/exhaustive-deps
+  const matched = convs.filter((c) => !isUnmatched(c));
+  const byLatest = (a: (typeof convs)[number], b: (typeof convs)[number]) =>
+    latestReceivedAt(b).localeCompare(latestReceivedAt(a));
+  const awaitingReplies = matched.filter((c) => c.status === "Awaiting Agent Reply").sort(byLatest);
+  const resolvedReplies = matched
+    .filter((c) => c.status !== "Awaiting Agent Reply" && c.responses.at(-1) && c.responses.at(-1)?.by !== me)
+    .sort((a, b) => (b.responses.at(-1)?.at ?? "").localeCompare(a.responses.at(-1)?.at ?? ""))
+    .slice(0, 2);
+  const unreadReplies = awaitingReplies.filter((c) => !c.readBy.includes(userId)).length;
+  const totalAwaiting = counts.awaiting + pendingAdaptive + senderIssues.length + unreadReplies;
 
   return (
     <DropdownMenu>
@@ -240,7 +263,7 @@ function ReviewBell() {
           )}
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-[280px]">
+      <DropdownMenuContent align="end" className="max-h-[80vh] w-[300px] overflow-y-auto">
         <DropdownMenuLabel className="text-[11px] tracking-wide text-muted-foreground uppercase">
           Awaiting your review
         </DropdownMenuLabel>
@@ -334,6 +357,72 @@ function ReviewBell() {
             </Link>
           </DropdownMenuItem>
         ))}
+        {now !== null && (awaitingReplies.length > 0 || resolvedReplies.length > 0) && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-[11px] tracking-wide text-muted-foreground uppercase">
+              Customer replies
+            </DropdownMenuLabel>
+            {awaitingReplies.slice(0, 6).map((c) => {
+              const ack = ackOf(c, now);
+              const unread = !c.readBy.includes(userId);
+              return (
+                <DropdownMenuItem key={c.id} asChild>
+                  <Link
+                    to="/communications/replies/$conversationId"
+                    params={{ conversationId: c.id }}
+                    onClick={() => markNotificationRead(c.id, userId)}
+                    className={cn("flex flex-col items-start gap-0.5 whitespace-normal", ack.urgent && "bg-destructive/5")}
+                  >
+                    <span className={cn("flex w-full items-center gap-1.5 text-xs", unread ? "font-semibold" : "font-medium text-muted-foreground")}>
+                      {unread && <span className="size-1.5 shrink-0 rounded-full bg-primary" aria-label="Unread" />}
+                      {c.reopenedAt && pendingCustomerMessages(c) === 1
+                        ? "Conversation reopened"
+                        : pendingCustomerMessages(c) > 1
+                          ? "Further customer reply"
+                          : "New customer reply"}{" "}
+                      — {c.customer}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {c.intent} · {elapsed(latestReceivedAt(c), now)}
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {clientName(c.clientId)} · {c.reference}
+                    </span>
+                    {ack.short && (
+                      <span className={cn("text-[11px] font-semibold", ack.urgent ? "text-destructive" : "text-info")}>
+                        {ack.short}
+                      </span>
+                    )}
+                    {ack.label === "Auto-Acknowledged" && (
+                      <span className="text-[11px] text-muted-foreground">Auto-acknowledged · still awaiting an agent</span>
+                    )}
+                  </Link>
+                </DropdownMenuItem>
+              );
+            })}
+            {resolvedReplies.map((c) => (
+              <DropdownMenuItem key={`resolved-${c.id}`} asChild>
+                <Link
+                  to="/communications/replies/$conversationId"
+                  params={{ conversationId: c.id }}
+                  className="flex flex-col items-start gap-0.5 whitespace-normal opacity-75"
+                >
+                  <span className="text-xs font-medium">Resolved — {c.customer}</span>
+                  <span className="text-[11px] text-muted-foreground">
+                    {c.status === "Closed" ? `Closed by ${c.closedBy ?? "an agent"}` : `Reply sent by ${c.responses.at(-1)?.by}`} ·{" "}
+                    {elapsed((c.status === "Closed" ? c.closedAt : c.responses.at(-1)?.at) ?? "", now)}
+                  </span>
+                </Link>
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuItem asChild>
+              <Link to="/communications" search={{ tab: "replies" }} className="text-[12px] font-medium">
+                View all customer replies
+              </Link>
+            </DropdownMenuItem>
+          </>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link to="/human-review" className="text-[12px] font-medium">
@@ -403,7 +492,7 @@ function ProductSwitcher() {
 }
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const { role, visibleClients } = useRole();
+  const { role, visibleClients, canAny } = useRole();
   const { hasPayflowAccess } = usePlatform();
   const location = useLocation();
 
@@ -448,7 +537,10 @@ export function AppShell({ children }: { children: ReactNode }) {
               .map((group) => ({
                 ...group,
                 items: group.items.filter(
-                  (item) => role === "admin" || !("adminOnly" in item && item.adminOnly),
+                  (item) =>
+                    role === "admin" ||
+                    (!("adminOnly" in item && item.adminOnly) &&
+                      (!("permission" in item) || canAny(item.permission))),
                 ),
               }))
               .filter((group) => group.items.length > 0)

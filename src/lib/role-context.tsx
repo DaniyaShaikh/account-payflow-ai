@@ -4,7 +4,7 @@ import { clients as seedClients, accounts, activity, type Client } from "./payfl
 import { useUsers } from "./users-context";
 import type { PayflowUser } from "./users-data";
 
-export type Role = "admin" | "supervisor";
+export type Role = "admin" | "supervisor" | "agent";
 
 const STORAGE_KEY = "payflow.role";
 
@@ -22,6 +22,8 @@ interface RoleContextValue {
   canSeeClient: (clientId: string) => boolean;
   /** WHAT the current user may do — for a specific client where relevant. */
   can: (permission: string, clientId?: string | null) => boolean;
+  /** True when the permission is held for at least one assigned client. */
+  canAny: (permission: string) => boolean;
   permissionsForClient: (clientId: string) => string[];
   addClient: (client: Client) => void;
   updateClient: (clientId: string, patch: Partial<Client>) => void;
@@ -32,14 +34,16 @@ const RoleContext = createStableContext<RoleContextValue | null>("role", null);
 export function RoleProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<Role>("admin");
   const [allClients, setAllClients] = useState<Client[]>(seedClients);
-  const { userById, adminUserId, demoSupervisorId } = useUsers();
+  const { userById, adminUserId, demoSupervisorId, demoAgentId } = useUsers();
 
   useEffect(() => {
     const stored = window.localStorage.getItem(STORAGE_KEY);
-    if (stored === "admin" || stored === "supervisor") setRole(stored);
+    if (stored === "admin" || stored === "supervisor" || stored === "agent") setRole(stored);
   }, []);
 
-  const currentUser = userById(role === "admin" ? adminUserId : demoSupervisorId);
+  const currentUser = userById(
+    role === "admin" ? adminUserId : role === "agent" ? demoAgentId : demoSupervisorId,
+  );
 
   const value = useMemo<RoleContextValue>(() => {
     const isAdmin = role === "admin";
@@ -75,6 +79,10 @@ export function RoleProvider({ children }: { children: ReactNode }) {
         if (!active || !clientId) return false;
         return permissionsForClient(clientId).includes(permission);
       },
+      canAny: (permission: string) =>
+        isAdmin ||
+        (active &&
+          (currentUser?.assignments.some((a) => a.permissions.includes(permission)) ?? false)),
       permissionsForClient,
       addClient: (client: Client) => setAllClients((prev) => [...prev, client]),
       updateClient: (clientId: string, patch: Partial<Client>) =>

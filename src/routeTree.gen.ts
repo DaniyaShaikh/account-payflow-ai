@@ -50,6 +50,7 @@ import { Route as StrategiesNewRouteImport } from './routes/strategies.new'
 import { Route as UnsubscribeTokenRouteImport } from './routes/unsubscribe.$token'
 import { Route as UsersIndexRouteImport } from './routes/users.index'
 import { Route as UsersUserIdRouteImport } from './routes/users.$userId'
+import { Route as CommunicationsRepliesConversationIdRouteImport } from './routes/communications.replies.$conversationId'
 import { Route as PlatformProductsIndexRouteImport } from './routes/platform.products.index'
 import { Route as PlatformProductsProductIdRouteImport } from './routes/platform.products.$productId'
 
@@ -260,6 +261,12 @@ const UsersUserIdRoute = UsersUserIdRouteImport.update({
   path: '/users/$userId',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CommunicationsRepliesConversationIdRoute =
+  CommunicationsRepliesConversationIdRouteImport.update({
+    id: '/communications/replies/$conversationId',
+    path: '/communications/replies/$conversationId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const PlatformProductsIndexRoute = PlatformProductsIndexRouteImport.update({
   id: '/platform/products/',
   path: '/platform/products/',
@@ -314,6 +321,7 @@ export interface FileRoutesByFullPath {
   '/rules/': typeof RulesIndexRoute
   '/strategies/': typeof StrategiesIndexRoute
   '/users/': typeof UsersIndexRoute
+  '/communications/replies/$conversationId': typeof CommunicationsRepliesConversationIdRoute
   '/platform/products/$productId': typeof PlatformProductsProductIdRoute
   '/platform/products/': typeof PlatformProductsIndexRoute
 }
@@ -359,6 +367,7 @@ export interface FileRoutesByTo {
   '/rules': typeof RulesIndexRoute
   '/strategies': typeof StrategiesIndexRoute
   '/users': typeof UsersIndexRoute
+  '/communications/replies/$conversationId': typeof CommunicationsRepliesConversationIdRoute
   '/platform/products/$productId': typeof PlatformProductsProductIdRoute
   '/platform/products': typeof PlatformProductsIndexRoute
 }
@@ -405,6 +414,7 @@ export interface FileRoutesById {
   '/rules/': typeof RulesIndexRoute
   '/strategies/': typeof StrategiesIndexRoute
   '/users/': typeof UsersIndexRoute
+  '/communications/replies/$conversationId': typeof CommunicationsRepliesConversationIdRoute
   '/platform/products/$productId': typeof PlatformProductsProductIdRoute
   '/platform/products/': typeof PlatformProductsIndexRoute
 }
@@ -452,6 +462,7 @@ export interface FileRouteTypes {
     | '/rules/'
     | '/strategies/'
     | '/users/'
+    | '/communications/replies/$conversationId'
     | '/platform/products/$productId'
     | '/platform/products/'
   fileRoutesByTo: FileRoutesByTo
@@ -497,6 +508,7 @@ export interface FileRouteTypes {
     | '/rules'
     | '/strategies'
     | '/users'
+    | '/communications/replies/$conversationId'
     | '/platform/products/$productId'
     | '/platform/products'
   id:
@@ -542,6 +554,7 @@ export interface FileRouteTypes {
     | '/rules/'
     | '/strategies/'
     | '/users/'
+    | '/communications/replies/$conversationId'
     | '/platform/products/$productId'
     | '/platform/products/'
   fileRoutesById: FileRoutesById
@@ -588,6 +601,7 @@ export interface RootRouteChildren {
   RulesIndexRoute: typeof RulesIndexRoute
   StrategiesIndexRoute: typeof StrategiesIndexRoute
   UsersIndexRoute: typeof UsersIndexRoute
+  CommunicationsRepliesConversationIdRoute: typeof CommunicationsRepliesConversationIdRoute
   PlatformProductsProductIdRoute: typeof PlatformProductsProductIdRoute
   PlatformProductsIndexRoute: typeof PlatformProductsIndexRoute
 }
@@ -881,6 +895,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof UsersUserIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/communications/replies/$conversationId': {
+      id: '/communications/replies/$conversationId'
+      path: '/communications/replies/$conversationId'
+      fullPath: '/communications/replies/$conversationId'
+      preLoaderRoute: typeof CommunicationsRepliesConversationIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/platform/products/': {
       id: '/platform/products/'
       path: '/platform/products'
@@ -940,6 +961,8 @@ const rootRouteChildren: RootRouteChildren = {
   RulesIndexRoute: RulesIndexRoute,
   StrategiesIndexRoute: StrategiesIndexRoute,
   UsersIndexRoute: UsersIndexRoute,
+  CommunicationsRepliesConversationIdRoute:
+    CommunicationsRepliesConversationIdRoute,
   PlatformProductsProductIdRoute: PlatformProductsProductIdRoute,
   PlatformProductsIndexRoute: PlatformProductsIndexRoute,
 }

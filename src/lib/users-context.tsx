@@ -19,6 +19,7 @@ import {
 
 const ADMIN_USER_ID = "u-daniya";
 const DEMO_SUPERVISOR_ID = "u-zeeshan";
+const DEMO_AGENT_ID = "u-maya";
 
 export interface NewUserInput {
   name: string;
@@ -48,6 +49,7 @@ interface UsersContextValue {
   usersWithRole: (roleName: string) => PayflowUser[];
   adminUserId: string;
   demoSupervisorId: string;
+  demoAgentId: string;
   userById: (id: string) => PayflowUser | undefined;
   supervisorsForClient: (clientId: string) => PayflowUser[];
   addUser: (input: NewUserInput) => PayflowUser;
@@ -118,6 +120,7 @@ export function UsersProvider({ children }: { children: ReactNode }) {
         setRoles((prev) => prev.filter((r) => r.id === id ? r.builtIn : true)),
       adminUserId: ADMIN_USER_ID,
       demoSupervisorId: DEMO_SUPERVISOR_ID,
+      demoAgentId: DEMO_AGENT_ID,
       userById: (id) => users.find((u) => u.id === id),
       supervisorsForClient: (clientId) =>
         users.filter(

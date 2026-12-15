@@ -2,6 +2,8 @@ import { createFileRoute } from "@tanstack/react-router";
 import { PageHeader, Panel, KpiCard, StatusPill } from "@/components/payflow-ui";
 import { CommunicationTable, useVisibleCommunications } from "@/components/communication-table";
 import { UnsubscribersPanel } from "@/components/unsubscribers-panel";
+import { CustomerRepliesPanel } from "@/components/customer-replies-panel";
+import { useRole } from "@/lib/role-context";
 import { Link } from "@tanstack/react-router";
 import { cn } from "@/lib/utils";
 import { commSummary, dropOffSegmentOf, dropOffSegments } from "@/lib/communication-data";
@@ -51,6 +53,12 @@ function CommunicationsPage() {
   const rows = useVisibleCommunications();
   const search = Route.useSearch();
   const summary = commSummary(rows);
+  const { canAny } = useRole();
+  const tabs: [string, string | undefined][] = [
+    ["Communications", undefined],
+    ["Unsubscribers", "unsubscribers"],
+    ...(canAny("View Customer Replies") ? [["Customer Replies", "replies"] as [string, string]] : []),
+  ];
 
   return (
     <>
@@ -60,18 +68,18 @@ function CommunicationsPage() {
       />
 
       <div className="mb-4 flex gap-1 border-b border-border">
-        {(["Communications", "Unsubscribers"] as const).map((t) => {
-          const active = (search.tab === "unsubscribers") === (t === "Unsubscribers");
+        {tabs.map(([label, key]) => {
+          const active = (search.tab ?? "") === (key ?? "");
           return (
-            <Link key={t} to="/communications" search={{ ...search, tab: t === "Unsubscribers" ? "unsubscribers" : undefined }}
+            <Link key={label} to="/communications" search={{ ...search, tab: key }}
               className={cn("-mb-px border-b-2 px-3 py-2 text-[13px] font-medium", active ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
-              {t}
+              {label}
             </Link>
           );
         })}
       </div>
 
-      {search.tab === "unsubscribers" ? <UnsubscribersPanel /> : <>
+      {search.tab === "replies" && canAny("View Customer Replies") ? <CustomerRepliesPanel /> : search.tab === "unsubscribers" ? <UnsubscribersPanel /> : <>
       <div className="mb-4 grid gap-3 sm:grid-cols-3 xl:grid-cols-5">
         <KpiCard label="Sent Today" value={String(summary.sentToday)} />
         <KpiCard label="Delivered" value={String(summary.delivered)} />

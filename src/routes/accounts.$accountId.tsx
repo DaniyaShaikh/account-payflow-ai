@@ -1,4 +1,5 @@
 import { AdaptiveCasePanel } from "@/components/adaptive-case-panel";
+import { CaseRepliesPanel } from "@/components/customer-replies-panel";
 import { CaseSenderPanel } from "@/components/sender-management";
 import { senderTimelineEvents } from "@/lib/sender-data";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
@@ -308,6 +309,7 @@ function AccountDetail() {
 
         <div className="space-y-5">
           <AdaptiveCasePanel key={account.id} account={account} />
+          <CaseRepliesPanel account={account} />
           <CaseSenderPanel accountId={account.id} clientId={account.clientId} />
           {caseReviews.length > 0 && (
             <Panel

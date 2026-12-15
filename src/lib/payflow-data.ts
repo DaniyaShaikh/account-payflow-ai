@@ -41,6 +41,15 @@ export interface ClientConfig {
   paymentOptions: PaymentOptions;
   /** Days this client's communication history remains searchable/exportable. */
   retentionDays: number;
+  /** Inbound customer reply handling; defaults apply when absent. */
+  inboundReplies?: InboundReplySettings;
+}
+
+/** Only the predefined acknowledgment is ever sent automatically. */
+export interface InboundReplySettings {
+  autoAck: boolean;
+  waitMinutes: number;
+  template: string;
 }
 
 /** Balance tier that limits how long a payment plan may run. */
@@ -289,6 +298,12 @@ export const clients: Client[] = [
       smsSenderId: "NORTHSTAR",
       governanceRules: ["Low Confidence Review", "Dispute Detected Review"],
       retentionDays: 180,
+      inboundReplies: {
+        autoAck: false,
+        waitMinutes: 30,
+        template:
+          "Thank you for contacting us. We have received your message, and our team will review your inquiry and respond as soon as possible.",
+      },
     }),
   },
 ];

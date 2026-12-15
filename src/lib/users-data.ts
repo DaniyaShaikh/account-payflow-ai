@@ -28,6 +28,27 @@ export interface RoleDefinition {
 
 export const ADMIN_ROLE_NAME = "Operations Admin";
 export const SUPERVISOR_ROLE_NAME = "Supervisor";
+export const AGENT_ROLE_NAME = "Collection Agent";
+
+/** Shared customer-reply inbox permissions; hold and resume are granted independently. */
+export const agentReplyPermissions = [
+  "View Customer Replies",
+  "View Complete Conversation History",
+  "Generate AI-Assisted Drafts",
+  "Correct Customer Intent",
+  "Draft and Send Customer Responses",
+  "Close Customer Conversations",
+  "Flag and Hold Workflows",
+  "Resume Workflows",
+];
+
+export const collectionAgentPermissions = [
+  "View Client",
+  "View Customer Accounts",
+  "View Collection Cases",
+  "View Communications",
+  ...agentReplyPermissions,
+];
 
 /** Grouped so the UI stays scannable instead of a permission matrix. */
 export const permissionGroups = [
@@ -38,6 +59,20 @@ export const permissionGroups = [
   {
     group: "Collection Operations",
     permissions: ["View Workflows", "View Communications"],
+  },
+  {
+    group: "Customer Replies",
+    permissions: [
+      "View Customer Replies",
+      "View Complete Conversation History",
+      "Generate AI-Assisted Drafts",
+      "Correct Customer Intent",
+      "Draft and Send Customer Responses",
+      "Close Customer Conversations",
+      "Flag and Hold Workflows",
+      "Resume Workflows",
+      "View AI Interaction & Audit Trail",
+    ],
   },
   {
     group: "Human Review",
@@ -74,6 +109,8 @@ export const standardSupervisorPermissions = [
   "Approve Human Reviews",
   "View Rules",
   "View Analytics",
+  ...agentReplyPermissions,
+  "View AI Interaction & Audit Trail",
 ];
 
 export interface ClientAssignment {
@@ -120,6 +157,15 @@ export const rolesSeed: RoleDefinition[] = [
     scope: "Client-scoped",
     description: "Works only inside assigned clients, with per-client permissions.",
     permissions: [...standardSupervisorPermissions],
+    builtIn: true,
+  },
+  {
+    id: "r-collection-agent",
+    name: AGENT_ROLE_NAME,
+    scope: "Client-scoped",
+    description:
+      "Handles customer replies in the shared inbox for assigned clients. Cannot change configuration, rules, workflows, users or approve human reviews.",
+    permissions: [...collectionAgentPermissions],
     builtIn: true,
   },
   {
@@ -254,6 +300,42 @@ export const usersSeed: PayflowUser[] = [
     history: [
       { at: "19 Aug 2026", event: "User deactivated", by: "Daniya Shaikh" },
       { at: "10 Aug 2026", event: "Canadian Tire assigned", by: "Daniya Shaikh" },
+    ],
+  },
+  {
+    id: "u-maya",
+    name: "Maya Lopez",
+    shortName: "Maya",
+    email: "maya.lopez@payflow.io",
+    role: AGENT_ROLE_NAME,
+    status: "Active",
+    lastActive: "Today",
+    assignments: [
+      { clientId: "paypal", permissions: [...collectionAgentPermissions] },
+      { clientId: "canadian-tire", permissions: [...collectionAgentPermissions] },
+    ],
+    history: [
+      { at: "02 Dec 2026", event: "PayPal and Canadian Tire assigned", by: "Daniya Shaikh" },
+      { at: "02 Dec 2026", event: "Collection Agent account created", by: "Daniya Shaikh" },
+    ],
+  },
+  {
+    id: "u-omar",
+    name: "Omar Farouk",
+    shortName: "Omar",
+    email: "omar.farouk@payflow.io",
+    role: AGENT_ROLE_NAME,
+    status: "Active",
+    lastActive: "Today",
+    assignments: [
+      {
+        clientId: "paypal",
+        permissions: collectionAgentPermissions.filter((p) => p !== "Resume Workflows"),
+      },
+    ],
+    history: [
+      { at: "03 Dec 2026", event: "PayPal assigned (hold only, no resume)", by: "Daniya Shaikh" },
+      { at: "03 Dec 2026", event: "Collection Agent account created", by: "Daniya Shaikh" },
     ],
   },
 ];

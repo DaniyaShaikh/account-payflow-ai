@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   Field,
   TextInput,
+  TextArea,
   SelectInput,
   ChoiceCard,
   ToggleRow,
@@ -30,6 +31,7 @@ import { cn } from "@/lib/utils";
 import { ClientCompliance } from "./client-compliance";
 import { ClientOperationalRules } from "./client-operational-rules";
 import { EmailSenderConfig } from "./sender-management";
+import { inboundSettings } from "@/lib/reply-data";
 import { getEmailSetup, primarySender } from "@/lib/sender-data";
 
 export interface ClientDraft {
@@ -374,6 +376,57 @@ export function BrandingSection({ draft, patchConfig }: SectionProps) {
           <EmailSenderConfig clientId={draft.clientId ?? ""} config={c} patchConfig={patchConfig} />
         </div>
       )}
+      {c.channels.email && <InboundReplySettingsCard config={c} patchConfig={patchConfig} />}
+    </div>
+  );
+}
+
+function InboundReplySettingsCard({ config, patchConfig }: Pick<SectionProps, "patchConfig"> & { config: ClientConfig }) {
+  const s = inboundSettings(config);
+  const set = (p: Partial<typeof s>) => patchConfig({ inboundReplies: { ...s, ...p } });
+  return (
+    <div className="lg:col-span-2">
+      <p className="text-eyebrow mb-2">Inbound Reply Settings</p>
+      <div className="grid gap-4 rounded-lg border border-border bg-card p-4 lg:grid-cols-2">
+        <div className="space-y-3">
+          <ToggleRow
+            label="Automated Acknowledgment"
+            description="Send a predefined acknowledgment when no agent has replied within the waiting period."
+            checked={s.autoAck}
+            onChange={(v) => set({ autoAck: v })}
+          />
+          {s.autoAck && (
+            <>
+              <Field label="Acknowledgment Waiting Period (minutes)" hint="Default: 30 minutes.">
+                <TextInput
+                  value={String(s.waitMinutes)}
+                  onChange={(v) => set({ waitMinutes: Math.min(1440, Math.max(1, Number(v.replace(/\D/g, "")) || 1)) })}
+                />
+              </Field>
+              <Field label="Standard Acknowledgment Template">
+                <TextArea value={s.template} onChange={(v) => set({ template: v })} rows={4} />
+              </Field>
+            </>
+          )}
+          <p className="text-[11px] leading-relaxed text-muted-foreground">
+            Only the predefined acknowledgment is sent automatically. All personalized customer responses require an authorized agent to send them.
+          </p>
+        </div>
+        <div>
+          <p className="text-eyebrow mb-2">Acknowledgment preview</p>
+          {s.autoAck ? (
+            <div className="rounded-lg border border-dashed border-border-strong bg-surface p-3 text-[12px]">
+              <p className="font-medium text-foreground">Re: your message</p>
+              <p className="mt-1.5 leading-relaxed whitespace-pre-wrap text-muted-foreground">{s.template || "Add a template to preview it."}</p>
+              <p className="mt-2 text-[11px] text-muted-foreground">Sent {s.waitMinutes} minutes after a customer reply if no agent has responded.</p>
+            </div>
+          ) : (
+            <p className="rounded-lg border border-border bg-surface p-3 text-[12px] text-muted-foreground">
+              Automated acknowledgment is off. Customer replies show acknowledgment status as Not Applicable.
+            </p>
+          )}
+        </div>
+      </div>
     </div>
   );
 }
