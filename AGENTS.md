@@ -23,3 +23,4 @@
 
 - Keep optional adaptive follow-ups outside the fixed node graph and case decisions in StrategyProvider session state; reuse message validation/finalization and permission-gated case review so mock reassessment never changes the original flow or invokes services.
 - Keep client SendGrid status, sender identities, domain authentication and sender audit in ClientConfig.emailSetup via src/lib/sender-data.ts (seeded lazily per client); communications record the actual sender at send time so history never follows later sender changes, and sender eligibility stays separate from customer consent.
+- Keep account file source selection in the account upload route and reuse ImportFlow for CRM and ACE; source changes reset the upload without changing client imports or implying live source integration.

@@ -83,7 +83,7 @@ function AccountsPage() {
               <Btn variant="ghost">Import History</Btn>
             </Link>
             <Link to="/accounts/import">
-              <Btn variant="primary">Upload Daily CRM File</Btn>
+              <Btn variant="primary">Upload file</Btn>
             </Link>
           </>
         }

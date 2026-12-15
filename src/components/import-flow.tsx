@@ -351,7 +351,7 @@ function nowStamp() {
   return d.toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-export function ImportFlow({ kind }: { kind: ImportKind }) {
+export function ImportFlow({ kind, source = "CRM" }: { kind: ImportKind; source?: "CRM" | "ACE" }) {
   const navigate = useNavigate();
   const { allClients, addClient, updateClient, userName } = useRole();
   const [ruleClient, setRuleClient] = useState(clientImportRecords[0]?.clientName ?? "");
@@ -412,7 +412,7 @@ export function ImportFlow({ kind }: { kind: ImportKind }) {
 
   function finish(status: ImportStatus) {
     const errors = status === "Failed"
-      ? [{ recordId: "File", client: "—", subClient: "—", field: "File structure", error: "The file does not match the agreed CRM layout, so no records were processed.", status: "Rejected" as const }]
+      ? [{ recordId: "File", client: "—", subClient: "—", field: "File structure", error: `The file does not match the agreed ${source} layout, so no records were processed.`, status: "Rejected" as const }]
       : isClient ? sampleClientErrors : sampleAccountErrors;
     const counts =
       status === "Failed"
@@ -511,7 +511,7 @@ export function ImportFlow({ kind }: { kind: ImportKind }) {
           {!isClient ? (
             <div className="space-y-5">
               <PreviousImportPanel />
-              <Panel title="Current Upload">
+              <Panel title="Current Upload" description={`${source} account file`}>
                 <FileDropzone file={file} onFile={onFile} error={fileError} />
               </Panel>
             </div>
@@ -521,7 +521,7 @@ export function ImportFlow({ kind }: { kind: ImportKind }) {
             </Panel>
           )}
           <Panel title="Required Data / File Format">
-            <p className="text-[12.5px] text-muted-foreground">{formatInfo[kind].note}</p>
+            <p className="text-[12.5px] text-muted-foreground">{isClient ? formatInfo[kind].note : `Uses the agreed ${source} account layout. Existing accounts are refreshed; new accounts are created.`}</p>
             <ul className="mt-3 space-y-1.5">
               {formatInfo[kind].required.map((f) => (
                 <li key={f} className="flex items-center gap-2 text-[12.5px] text-foreground">
@@ -579,7 +579,7 @@ export function ImportFlow({ kind }: { kind: ImportKind }) {
           {isClient && importConfigs[ruleClient] && <Panel title="Client rule selections"><div className="mb-5 max-w-sm"><SelectInput value={ruleClient} options={Object.keys(importConfigs)} onChange={setRuleClient} /></div><div className="space-y-8"><ClientCompliance config={importConfigs[ruleClient]} clientId={importId(ruleClient)} patch={p => setImportConfigs(prev => ({ ...prev, [ruleClient]: { ...prev[ruleClient], ...p } as ClientConfig }))} /><ClientOperationalRules config={importConfigs[ruleClient]} clientId={importId(ruleClient)} patch={p => setImportConfigs(prev => ({ ...prev, [ruleClient]: { ...prev[ruleClient], ...p } as ClientConfig }))} /></div></Panel>}
           <div className="flex flex-wrap gap-2">
             <Btn variant="primary" onClick={() => setStage("processing")}>
-              {isClient ? "Process Import" : "Process Daily File"}
+              {isClient ? "Process Import" : "Process File"}
             </Btn>
             <Btn onClick={reset}>Go Back</Btn>
             <Btn variant="ghost" onClick={() => navigate({ to: backTo })}>
@@ -591,7 +591,7 @@ export function ImportFlow({ kind }: { kind: ImportKind }) {
 
       {stage === "processing" && (
         <ProgressPanel
-          title={isClient ? "Processing Client Import" : "Processing Daily CRM Data"}
+          title={isClient ? "Processing Client Import" : `Processing ${source} Data`}
           done={progress}
           total={total}
           unit={isClient ? "records" : "accounts"}
