@@ -43,3 +43,45 @@ describe("sender identities", () => {
     expect(sentViaFor("c-1", "paypal")).toEqual(sentViaFor("c-1", "paypal"));
   });
 });
+
+import { DEFAULT_REPLY_DOMAIN, REPLY_TEST_MS, activeReplyDomain, finishReplyTest, getReplyDomain, replyErrors, replyTestDue, setUpReplyDomain, startReplyTest } from "./sender-data";
+
+describe("reply domain", () => {
+  const ct = () => seedEmailSetup("canadian-tire", "billing@canadiantire.ca", "Canadian Tire Billing");
+
+  it("routes through the PayFlow default until verified, then the Client domain", () => {
+    const setup = ct();
+    expect(activeReplyDomain(setup, "First Party")).toBe(DEFAULT_REPLY_DOMAIN);
+    const pending = setUpReplyDomain(setup);
+    expect(pending.status).toBe("DNS Pending");
+    expect(pending.domain).toBe("reply.canadiantire.ca");
+    expect(pending.activeDomain).toBe(DEFAULT_REPLY_DOMAIN);
+    const testing = startReplyTest(pending, 0);
+    expect(startReplyTest(testing, 5)).toBe(testing);
+    expect(replyTestDue(testing, REPLY_TEST_MS - 1)).toBe(false);
+    const verified = finishReplyTest(testing, "Dec 16, 2026 · 15:20");
+    expect(verified.status).toBe("Verified");
+    expect(activeReplyDomain({ ...setup, replyDomain: verified }, "First Party")).toBe("reply.canadiantire.ca");
+    expect(activeReplyDomain({ ...setup, replyDomain: verified }, "Third Party")).toBe(DEFAULT_REPLY_DOMAIN);
+  });
+
+  it("keeps the operational reply domain when a later test fails", () => {
+    const setup = ct();
+    const verified = finishReplyTest(startReplyTest(setUpReplyDomain(setup), 0), "t");
+    const failed = finishReplyTest(startReplyTest(verified, 0, "mx"), "t2");
+    expect(failed.status).toBe("Failed");
+    expect(failed.failure).toBe(replyErrors.mx);
+    expect(failed.activeDomain).toBe("reply.canadiantire.ca");
+  });
+
+  it("fails setup without changing anything when SendGrid, the domain or Inbound Parse blocks it", () => {
+    const ns = seedEmailSetup("northstar-utilities", "billing@northstar.com", "Northstar Billing");
+    expect(setUpReplyDomain(ns).failure).toBe(replyErrors.sendgrid);
+    const unverified = { ...ct(), domains: [{ domain: "canadiantire.ca", status: "DNS Pending" as const, lastCheck: null }] };
+    expect(setUpReplyDomain(unverified).failure).toBe(replyErrors.domain);
+    const conflict = setUpReplyDomain(ct(), "conflict");
+    expect(conflict.failure).toBe(replyErrors.conflict);
+    expect(conflict.domain).toBeNull();
+    expect(getReplyDomain(ct()).status).toBe("Not Set Up");
+  });
+});

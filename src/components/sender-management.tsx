@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Copy, MoreHorizontal, Check } from "lucide-react";
 import { Btn, Panel, DataTable, Field, StatusPill, Td, TextInput, Tr, type Tone } from "@/components/payflow-ui";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
@@ -13,6 +13,8 @@ import {
   canRemoveEligible, dnsRecordsFor, domainOf, domainStatusOf, eligibleSenders, getEmailSetup, isEligible,
   isValidEmail, isVerified, primarySender, setPrimary, webhookUrlFor,
   accountEmailEligibility, accountSenderOverrides, resolveSender,
+  DEFAULT_REPLY_DOMAIN, REPLY_TEST_MS, finishReplyTest, generatedReplyDomain, getReplyDomain, replyMxRecord, replyTestDue,
+  setUpReplyDomain, startReplyTest, type ReplyDemoOutcome, type ReplyDomainStatus,
   type DomainStatus, type EmailSetup, type SenderAuditEntry, type SenderIdentity,
 } from "@/lib/sender-data";
 
@@ -23,12 +25,12 @@ export function domainTone(s: DomainStatus): Tone {
   return s === "Verified" ? "success" : s === "Verifying" ? "info" : s === "DNS Pending" ? "warning" : "danger";
 }
 
-function CopyBtn({ text }: { text: string }) {
+function CopyBtn({ text, label = "Copy" }: { text: string; label?: string }) {
   const [done, setDone] = useState(false);
   return (
     <button
       type="button"
-      aria-label="Copy"
+      aria-label={label}
       className="rounded p-1 text-muted-foreground hover:bg-surface hover:text-primary"
       onClick={() => {
         void navigator.clipboard?.writeText(text);
@@ -330,6 +332,8 @@ export function EmailSenderConfig({
         )}
       </div>
 
+      {config.clientType === "First Party" && <ReplyDomainCard setup={setup} readOnly={readOnly} save={save} />}
+
       {editing && (
         <SenderDialog
           setup={setup}
@@ -394,6 +398,154 @@ export function EmailSenderConfig({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+    </div>
+  );
+}
+
+const replyTone: Record<ReplyDomainStatus, Tone> = {
+  "Not Set Up": "neutral", "DNS Pending": "warning", Testing: "info", Verified: "success", Failed: "danger",
+};
+const demoOutcomes: [ReplyDemoOutcome, string][] = [
+  ["success", "Succeeds"],
+  ["permissions", "Set Up: insufficient SendGrid permissions"],
+  ["conflict", "Set Up: Inbound Parse conflict"],
+  ["mx", "Test: missing or incorrect MX record"],
+  ["timeout", "Test: verification timed out"],
+];
+
+/** Reply domain for First Party clients. Mock only: no DNS, SendGrid or email activity. */
+function ReplyDomainCard({ setup, readOnly, save }: {
+  setup: EmailSetup; readOnly: boolean;
+  save: (next: EmailSetup, audit?: Omit<SenderAuditEntry, "at" | "user">) => void;
+}) {
+  const rd = getReplyDomain(setup);
+  const [outcome, setOutcome] = useState<ReplyDemoOutcome>("success");
+  const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState(0);
+  const testing = rd.status === "Testing";
+  const shown = rd.domain ?? generatedReplyDomain(setup);
+  const mx = rd.domain ? replyMxRecord(rd.domain) : null;
+  const dedicatedActive = !!rd.domain && rd.activeDomain === rd.domain;
+  const latest = useRef({ setup, rd, save });
+  latest.current = { setup, rd, save };
+
+  // The test keeps running if the user leaves this screen; it completes on the stored start time.
+  useEffect(() => {
+    if (!testing) return;
+    const tick = () => {
+      const elapsed = Date.now() - (rd.testStartedAt ?? Date.now());
+      setProgress(Math.min(100, Math.round((elapsed / REPLY_TEST_MS) * 100)));
+      const cur = latest.current;
+      if (replyTestDue(cur.rd, Date.now())) {
+        const done = finishReplyTest(cur.rd, now());
+        cur.save({ ...cur.setup, replyDomain: done }, { action: "Reply domain verification finished", previous: "Testing", next: `${done.domain} · ${done.status}` });
+      }
+    };
+    tick();
+    const t = setInterval(tick, 400);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [testing, rd.testStartedAt]);
+
+  const setUp = () => {
+    setBusy(true);
+    setTimeout(() => {
+      const next = setUpReplyDomain(setup, outcome);
+      save({ ...setup, replyDomain: next }, { action: next.status === "Failed" ? "Reply domain setup failed" : "Reply domain set up", next: next.domain ?? shown ?? "—" });
+      setBusy(false);
+    }, 700);
+  };
+  const test = () => {
+    setProgress(0);
+    save({ ...setup, replyDomain: startReplyTest(rd, Date.now(), outcome) }, { action: "Reply domain test started", next: rd.domain ?? "—" });
+  };
+  const retry = rd.failedStage === "setup" ? setUp : test;
+
+  return (
+    <div className="rounded-lg border border-border bg-card p-4" id="reply-domain">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-[13px] font-semibold text-foreground">Reply Domain</p>
+          <p className="text-[11px] text-muted-foreground">Where customer replies to this Client's emails are received. Uses the existing SendGrid connection.</p>
+        </div>
+        <StatusPill tone={replyTone[rd.status]} dot>{rd.status}</StatusPill>
+      </div>
+
+      <dl className="mt-3 grid grid-cols-1 gap-x-4 gap-y-2 text-[12px] sm:grid-cols-2">
+        <div>
+          <dt className="text-muted-foreground">Reply Domain (generated, read-only)</dt>
+          <dd className="font-mono">{shown ?? "Available once a sender email is added"}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Currently Active Reply Domain</dt>
+          <dd className="font-mono">{rd.activeDomain} <span className="font-sans text-muted-foreground">· {dedicatedActive ? "Client domain" : "PayFlow default"}</span></dd>
+        </div>
+        <div><dt className="text-muted-foreground">Verified Date and Time</dt><dd className="font-medium">{rd.verifiedAt ?? "—"}</dd></div>
+        {rd.failure && <div><dt className="text-muted-foreground">Failure Reason</dt><dd className="font-medium text-destructive">{rd.failure}</dd></div>}
+      </dl>
+
+      <div className="mt-3 space-y-3">
+        <Notice tone={dedicatedActive ? "success" : "info"}>
+          {dedicatedActive
+            ? "New PayFlow communications will use the Client's verified reply domain."
+            : "Replies to new PayFlow communications are currently routed through the PayFlow default reply domain."}
+        </Notice>
+        {rd.status === "Failed" && dedicatedActive && <Notice tone="warning">The latest test failed. {rd.activeDomain} stays active and keeps receiving replies.</Notice>}
+
+        {mx && (
+          <>
+            <div className="overflow-x-auto rounded-md border border-border">
+              <table className="w-full min-w-[520px] text-[12px]">
+                <thead><tr className="bg-surface text-left text-muted-foreground"><th className="px-3 py-2">Record Type</th><th className="px-3 py-2">Host</th><th className="px-3 py-2">Value</th><th className="px-3 py-2">Priority</th></tr></thead>
+                <tbody>
+                  <tr className="border-t border-border">
+                    <td className="px-3 py-2 font-medium">{mx.type}</td>
+                    <td className="px-3 py-2 font-mono text-[11px]"><span className="inline-flex items-center gap-1">{mx.host}<CopyBtn text={mx.host} label="Copy Host" /></span></td>
+                    <td className="px-3 py-2 font-mono text-[11px]"><span className="inline-flex items-center gap-1">{mx.value}<CopyBtn text={mx.value} label="Copy Value" /></span></td>
+                    <td className="px-3 py-2 font-mono text-[11px]"><span className="inline-flex items-center gap-1">{mx.priority}<CopyBtn text={mx.priority} label="Copy Priority" /></span></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <Notice tone="warning">Add this MX record to the designated reply subdomain only. Do not modify the MX records of your main company domain, as this may disrupt existing email services.</Notice>
+            <ol className="list-decimal space-y-0.5 pl-4 text-[11px] leading-relaxed text-muted-foreground">
+              <li>Sign in to the Client's DNS management provider (e.g. GoDaddy, Cloudflare, Route 53).</li>
+              <li>Add a new MX record for the reply subdomain using the Host, Value and Priority above.</li>
+              <li>Save the record, then return to PayFlow and select Test.</li>
+            </ol>
+          </>
+        )}
+
+        {testing && (
+          <div role="status" className="space-y-1.5">
+            <div className="h-1.5 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label="Reply domain verification" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}>
+              <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${progress}%` }} />
+            </div>
+            <p className="text-[12px] text-muted-foreground">Reply domain verification is in progress. This test may take up to 15 minutes. DNS propagation may require additional time.</p>
+            <p className="text-[11px] text-muted-foreground">You can leave this page; verification continues in the background.</p>
+          </div>
+        )}
+      </div>
+
+      {!readOnly && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+          <div className="flex flex-wrap gap-2">
+            {rd.status === "Not Set Up" && <Btn variant="primary" onClick={setUp} disabled={busy}>{busy ? "Setting up…" : "Set Up"}</Btn>}
+            {(rd.status === "DNS Pending" || rd.status === "Testing" || rd.status === "Verified") && (
+              <Btn variant={rd.status === "Verified" ? "secondary" : "primary"} onClick={test} disabled={testing}>{testing ? "Testing…" : rd.status === "Verified" ? "Test Again" : "Test"}</Btn>
+            )}
+            {rd.status === "Failed" && <Btn variant="primary" onClick={retry} disabled={busy}>{busy ? "Retrying…" : "Retry"}</Btn>}
+          </div>
+          <label className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+            Demo outcome
+            <select aria-label="Demo outcome" value={outcome} disabled={testing} onChange={(e) => setOutcome(e.target.value as ReplyDemoOutcome)}
+              className="h-8 rounded-md border border-border bg-card px-2 text-[12px] text-foreground outline-none focus:border-primary">
+              {demoOutcomes.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      <p className="mt-2 text-[11px] text-muted-foreground">Default PayFlow reply domain: <span className="font-mono">{DEFAULT_REPLY_DOMAIN}</span>. Sender emails and existing conversations are not affected by this setting.</p>
     </div>
   );
 }

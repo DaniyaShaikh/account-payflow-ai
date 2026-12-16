@@ -47,6 +47,7 @@ export interface EmailSetup {
   senders: SenderIdentity[];
   domains: DomainAuth[];
   audit: SenderAuditEntry[];
+  replyDomain?: ReplyDomainConfig;
 }
 
 export const domainOf = (email: string) => (email.split("@")[1] ?? "").toLowerCase();
@@ -244,4 +245,86 @@ export function senderAlerts(setup: EmailSetup, emailOn: boolean): string[] {
     if (d.status === "Verification Failed" || d.status === "Provider Connection Failed") out.push(`Domain verification failed · ${d.domain}`);
   if (eligibleSenders(setup).length === 0) out.push("No eligible sender available · email communications blocked");
   return out;
+}
+
+/* -------- Reply domain for First Party clients (mock; no DNS, SendGrid or email calls) -------- */
+
+export type ReplyDomainStatus = "Not Set Up" | "DNS Pending" | "Testing" | "Verified" | "Failed";
+/** Mock outcomes an authorized user can pick to demonstrate each error state. */
+export type ReplyDemoOutcome = "success" | "permissions" | "conflict" | "mx" | "timeout";
+
+export interface ReplyDomainConfig {
+  status: ReplyDomainStatus;
+  /** Dedicated reply domain once Set Up has succeeded. */
+  domain: string | null;
+  /** Domain replies are actually routed through right now; changes only on successful verification. */
+  activeDomain: string;
+  verifiedAt: string | null;
+  failure: string | null;
+  failedStage: "setup" | "test" | null;
+  testStartedAt: number | null;
+  testOutcome: ReplyDemoOutcome | null;
+}
+
+export const DEFAULT_REPLY_DOMAIN = "reply.payflow.io";
+/** Mock duration; the real check may take up to 15 minutes. */
+export const REPLY_TEST_MS = 8000;
+
+export const replyErrors = {
+  sendgrid: "SendGrid connection unavailable. Reconnect SendGrid for this Client, then try again.",
+  domain: "Sending domain not authenticated. Verify the Primary sender's domain before setting up a reply domain.",
+  permissions: "Insufficient SendGrid permissions. The connected API key needs Inbound Parse access.",
+  conflict: "This reply domain is already configured for another system. The existing configuration has not been modified.",
+  mx: "Missing or incorrect MX record. The MX record for the reply subdomain was not found or points to a different mail server.",
+  timeout: "Verification failed or timed out. The test email was not received within 15 minutes. DNS propagation may need more time.",
+} as const;
+
+export const emptyReplyDomain = (): ReplyDomainConfig => ({
+  status: "Not Set Up", domain: null, activeDomain: DEFAULT_REPLY_DOMAIN, verifiedAt: null,
+  failure: null, failedStage: null, testStartedAt: null, testOutcome: null,
+});
+
+export const getReplyDomain = (setup: EmailSetup): ReplyDomainConfig => setup.replyDomain ?? emptyReplyDomain();
+
+/** Generated from the Primary sender's domain; never typed by the user. */
+export function generatedReplyDomain(setup: EmailSetup): string | null {
+  const s = primarySender(setup) ?? setup.senders[0];
+  return s ? `reply.${domainOf(s.email)}` : null;
+}
+
+export const replyMxRecord = (domain: string) => ({ type: "MX", host: domain, value: "mx.sendgrid.net", priority: "10" });
+
+/** Set Up reuses the Client's existing SendGrid connection; nothing is changed on failure. */
+export function setUpReplyDomain(setup: EmailSetup, outcome: ReplyDemoOutcome = "success"): ReplyDomainConfig {
+  const rd = getReplyDomain(setup);
+  const fail = (failure: string): ReplyDomainConfig => ({ ...rd, status: "Failed", failure, failedStage: "setup", testStartedAt: null });
+  if (setup.sendgrid.status !== "Connected") return fail(replyErrors.sendgrid);
+  const p = primarySender(setup);
+  const domain = generatedReplyDomain(setup);
+  if (!p || !domain || !isVerified(setup, p)) return fail(replyErrors.domain);
+  if (outcome === "permissions") return fail(replyErrors.permissions);
+  if (outcome === "conflict") return fail(replyErrors.conflict);
+  return { ...rd, status: "DNS Pending", domain, failure: null, failedStage: null, testStartedAt: null };
+}
+
+export function startReplyTest(rd: ReplyDomainConfig, nowMs: number, outcome: ReplyDemoOutcome = "success"): ReplyDomainConfig {
+  if (!rd.domain || rd.status === "Testing") return rd;
+  return { ...rd, status: "Testing", failure: null, failedStage: null, testStartedAt: nowMs, testOutcome: outcome };
+}
+
+export const replyTestDue = (rd: ReplyDomainConfig, nowMs: number) =>
+  rd.status === "Testing" && rd.testStartedAt !== null && nowMs - rd.testStartedAt >= REPLY_TEST_MS;
+
+/** A failed test keeps whichever reply domain was already operational. */
+export function finishReplyTest(rd: ReplyDomainConfig, stamp: string): ReplyDomainConfig {
+  if (rd.status !== "Testing" || !rd.domain) return rd;
+  const done = { ...rd, testStartedAt: null, testOutcome: null };
+  if (rd.testOutcome === "mx" || rd.testOutcome === "timeout")
+    return { ...done, status: "Failed", failure: replyErrors[rd.testOutcome], failedStage: "test" };
+  return { ...done, status: "Verified", activeDomain: rd.domain, verifiedAt: stamp, failure: null, failedStage: null };
+}
+
+/** Reply-To routing is resolved here, never chosen by an agent. Third Party clients always use the PayFlow default. */
+export function activeReplyDomain(setup: EmailSetup, clientType: string): string {
+  return clientType === "First Party" ? getReplyDomain(setup).activeDomain : DEFAULT_REPLY_DOMAIN;
 }

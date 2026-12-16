@@ -297,6 +297,7 @@ function Composer({ conv, onReview }: { conv: Conversation; onReview: () => void
         <label className="text-[11px] font-medium text-muted-foreground sm:col-span-2">Subject
           <input aria-label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} className={cn(input, "mt-1")} />
         </label>
+        <p className="text-[11px] text-muted-foreground sm:col-span-2">The Reply-To address is set automatically from the Client's active reply domain.</p>
       </div>
       {original && eligible.length > 0 && !eligible.includes(original) && (
         <p className="mt-1.5 text-[11px] text-muted-foreground">The original sender {original} is no longer eligible, so an eligible sender for this Client is selected.</p>
