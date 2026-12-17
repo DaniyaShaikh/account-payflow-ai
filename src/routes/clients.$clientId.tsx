@@ -33,16 +33,12 @@ import { ruleConditionSummary, statusToneForRule } from "@/lib/rules-data";
 import {
   ProfileSection,
   DataSourceSection,
-  MappingSection,
   BrandingSection,
   AiGovernanceSection,
   PaymentOptionsSection,
-  mappingSummary,
-  connectionTone,
   type ClientDraft,
 } from "@/components/client-config-sections";
 import { useRole } from "@/lib/role-context";
-import { buildIntegrations, integrationTone } from "@/lib/integration-data";
 import { intakeForClient } from "@/lib/intake-data";
 import { useUsers } from "@/lib/users-context";
 import { ClientSupervisorAccess } from "@/components/user-access";
@@ -100,12 +96,11 @@ const tabs = [
 const configSections = [
   "General",
   "Data Source",
-  "Data Mapping",
   "Branding & Channels",
   "Payment Options",
-  "Compliance",
   "AI & Governance",
   "Assigned Users",
+  "Compliance Rules",
 ] as const;
 
 function ClientDetail() {
@@ -203,8 +198,8 @@ function ClientDetail() {
             <StatusPill tone={client.aiMode === "Autopilot" ? "info" : "neutral"}>
               {client.aiMode}
             </StatusPill>
-            <StatusPill tone={connectionTone(client.config.connection)}>
-              {client.config.dataSource ?? "No data source"}
+            <StatusPill tone={client.config.dataSource ? "info" : "neutral"}>
+              {client.config.dataSource ? `${client.config.dataSource} file upload` : "No file source"}
             </StatusPill>
             <StatusPill>
               Supervisor:{" "}
@@ -461,9 +456,6 @@ function ClientOverview({
               client.reviewsPending
                 ? `${client.reviewsPending} human reviews awaiting supervisor decision`
                 : null,
-              client.config.connection !== "Connected"
-                ? `${client.config.dataSource ?? "Data source"} connection is ${client.config.connection.toLowerCase()}`
-                : null,
             ]
               .filter(Boolean)
               .map((item) => (
@@ -616,7 +608,6 @@ function ClientConfiguration({
   );
   const { permissionsForClient } = useRole();
   const myPermissions = permissionsForClient(clientId);
-  const summary = mappingSummary(draft.config);
   const props = { draft: { ...draft, clientId }, patch, patchConfig };
   const jump = readOnly ? undefined : (s: (typeof configSections)[number]) => setSection(s);
   const overviewPanel = (
@@ -638,12 +629,8 @@ function ClientConfiguration({
             role preview to Operations Admin to edit.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <StatusPill>{draft.config.dataSource ?? "No data source"}</StatusPill>
+            <StatusPill>{draft.config.dataSource ? `${draft.config.dataSource} file upload` : "No file source"}</StatusPill>
             <StatusPill>{draft.aiMode}</StatusPill>
-            <StatusPill>{summary.mapped} fields mapped</StatusPill>
-          </div>
-          <div className="mt-3">
-            <ClientDataSourceIntegration clientId={clientId} />
           </div>
         </Panel>
         <Panel title="Your access for this client" description="What you may do for this client">
@@ -677,7 +664,7 @@ function ClientConfiguration({
               )}
             >
               <span className="flex items-center justify-between gap-2">
-                {s}
+                {s === "General" ? "Client Profile" : s}
                 {incomplete.includes(s) ? (
                   <span className="text-[10.5px] font-semibold text-warning">Needs attention</span>
                 ) : (
@@ -688,22 +675,16 @@ function ClientConfiguration({
           ))}
         </nav>
 
-        <Panel title={section} action={<Btn variant="ghost">Changes save automatically</Btn>}>
+        <Panel title={section === "General" ? "Client Profile" : section} action={<Btn variant="ghost">Changes save automatically</Btn>}>
           {section === "General" && <ProfileSection {...props} />}
-          {section === "Data Source" && (
-            <div className="space-y-4">
-              <ClientDataSourceIntegration clientId={clientId} />
-              <DataSourceSection {...props} />
-            </div>
-          )}
-          {section === "Data Mapping" && <MappingSection {...props} />}
+          {section === "Data Source" && <DataSourceSection {...props} />}
           {section === "Branding & Channels" && <BrandingSection {...props} />}
           {section === "Payment Options" && <PaymentOptionsSection {...props} />}
-          {section === "Compliance" && <ClientCompliance config={draft.config} patch={patchConfig} clientId={clientId} />}
           {section === "AI & Governance" && <AiGovernanceSection {...props} />}
           {section === "Assigned Users" && (
             <ClientSupervisorAccess clientId={clientId} clientName={draft.name} editable />
           )}
+          {section === "Compliance Rules" && <ClientCompliance config={draft.config} patch={patchConfig} clientId={clientId} />}
         </Panel>
       </div>
     </div>
@@ -728,8 +709,6 @@ function ConfigurationOverview({
   const portfolios = portfoliosForClient(clientId);
   const activePf = portfolios.filter((p) => p.status === "Active").length;
   const c = draft.config;
-  const m = mappingSummary(c);
-  const totalFields = c.mappings.length;
   const channels = [c.channels.email && "Email", c.channels.sms && "SMS"].filter(Boolean) as string[];
   const supervisorCount = supervisorsForClient(clientId).length;
   const { allClients } = useRole();
@@ -738,9 +717,7 @@ function ConfigurationOverview({
 
   const checks: Check[] = [
     { label: "Client profile", done: !!draft.name && !!c.code, detail: c.code || "Client code missing", required: true },
-    { label: "Data source selected", done: !!c.dataSource, detail: c.dataSource ?? "Not selected", required: true },
-    { label: "Data source connected", done: c.connection === "Connected", detail: c.connection, required: true },
-    { label: "Required fields mapped", done: m.unmapped === 0 && m.attention === 0 && m.mapped > 0, detail: `${m.mapped}/${totalFields} mapped`, required: true },
+    { label: "File source selected", done: !!c.dataSource, detail: c.dataSource ? `${c.dataSource} file upload` : "Not selected", required: true },
     { label: "Branding configured", done: !!c.brandName && !!c.senderName, detail: c.brandName || "Brand name missing", required: true },
     { label: "Channel enabled", done: channels.length > 0, detail: channels.join(", ") || "None", required: true },
     { label: "Supervisor assigned", done: supervisorCount > 0, detail: `${supervisorCount} assigned`, required: true },
@@ -787,7 +764,7 @@ function ConfigurationOverview({
       }
     >
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {card("Client", statusTone(draft.config.connection === "Connected" ? "Active" : "Onboarding"), c.clientType, [
+        {card("Client", statusTone(draft.name && c.code ? "Active" : "Onboarding"), c.clientType, [
           draft.name,
           `${draft.industry} · ${c.code || "No code"}`,
           `${c.useCase} · ${draft.aiMode}`,
@@ -796,14 +773,10 @@ function ConfigurationOverview({
           `${activePf} active`,
           `${portfolios.length - activePf} onboarding / other`,
         ], onOpenPortfolios, "Manage portfolios")}
-        {card("Data Source", connectionTone(c.connection), c.connection, [
-          c.dataSource ?? "No source selected",
+        {card("Data Source", c.dataSource ? "success" : "warning", c.dataSource ? "File upload selected" : "Not selected", [
+          c.dataSource ? `${c.dataSource} file upload` : "Choose CRM or ACE",
           `Last file: ${intake?.receivedAt ?? "—"}`,
         ], onJump && (() => onJump("Data Source")))}
-        {card("Data Mapping", m.unmapped || m.attention ? "warning" : "success", `${m.mapped}/${totalFields} mapped`, [
-          `${m.attention} need attention`,
-          `${m.unmapped} unmapped`,
-        ], onJump && (() => onJump("Data Mapping")))}
         {card("Branding & Communication", c.brandName && channels.length ? "success" : "warning", c.clientType === "First Party" ? "Client branded" : "PayFlow branded", [
           `${c.senderName || "No sender"} · ${primarySender(getEmailSetup(clientId ?? "", c))?.email ?? "No sender email"}`,
           `Channels: ${channels.join(", ") || "None"} · WhatsApp coming later`,
@@ -823,12 +796,11 @@ function ConfigurationOverview({
       <OnboardingStepper
         stages={[
           { label: "Client Profile", done: checks[0]!.done, blocked: false, go: onJump && (() => onJump("General")) },
-          { label: "Portfolios", done: portfolios.length > 0, blocked: false, go: onOpenPortfolios },
-          { label: "Data Source", done: checks[1]!.done && checks[2]!.done, blocked: false, go: onJump && (() => onJump("Data Source")) },
-          { label: "Data Mapping", done: checks[3]!.done, blocked: !checks[1]!.done, go: onJump && (() => onJump("Data Mapping")) },
-          { label: "Branding & Channels", done: checks[4]!.done && checks[5]!.done, blocked: false, go: onJump && (() => onJump("Branding & Channels")) },
-          { label: "AI Mode & Governance", done: true, blocked: false, go: onJump && (() => onJump("AI & Governance")) },
-          { label: "Supervisor Assignment", done: checks[6]!.done, blocked: false, go: onJump && (() => onJump("Assigned Users")) },
+          { label: "Data Source", done: checks[1]!.done, blocked: false, go: onJump && (() => onJump("Data Source")) },
+          { label: "Branding & Channels", done: checks[2]!.done && checks[3]!.done, blocked: false, go: onJump && (() => onJump("Branding & Channels")) },
+          { label: "AI & Governance", done: true, blocked: false, go: onJump && (() => onJump("AI & Governance")) },
+          { label: "Assigned Users", done: checks[4]!.done, blocked: false, go: onJump && (() => onJump("Assigned Users")) },
+          { label: "Compliance Rules", done: true, blocked: false, go: onJump && (() => onJump("Compliance Rules")) },
           { label: "Review & Activation", done: ready, blocked: !ready, go: () => document.getElementById("activation-readiness")?.scrollIntoView({ behavior: "smooth" }) },
         ]}
       />
@@ -849,40 +821,6 @@ function ConfigurationOverview({
         </ul>
       </div>
     </Panel>
-  );
-}
-
-function ClientDataSourceIntegration({ clientId }: { clientId: string }) {
-  const { allClients } = useRole();
-  const client = allClients.find((c) => c.id === clientId);
-  if (!client) return null;
-  const integration = buildIntegrations([client]).find((i) => i.category === "Data Source");
-  if (!integration) return null;
-
-  return (
-    <div className="rounded-lg border border-border bg-surface p-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <p className="text-[13px] font-semibold text-foreground">
-            Primary Data Source: {integration.dataSource ?? "Not selected"}
-          </p>
-          <p className="text-[11px] text-muted-foreground">
-            Last sync {integration.lastActivity}
-            {integration.lastSuccessful ? ` · ${integration.lastSuccessful}` : ""}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <StatusPill tone={integrationTone(integration.status)}>{integration.status}</StatusPill>
-          <Link
-            to="/integrations/$integrationId"
-            params={{ integrationId: integration.id }}
-            className="text-[13px] font-medium text-primary hover:underline"
-          >
-            View Integration
-          </Link>
-        </div>
-      </div>
-    </div>
   );
 }
 

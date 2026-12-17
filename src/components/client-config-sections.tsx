@@ -28,7 +28,6 @@ import {
 import { useUsers } from "@/lib/users-context";
 import { permissionGroups } from "@/lib/users-data";
 import { cn } from "@/lib/utils";
-import { ClientCompliance } from "./client-compliance";
 import { ClientOperationalRules } from "./client-operational-rules";
 import { EmailSenderConfig } from "./sender-management";
 import { inboundSettings } from "@/lib/reply-data";
@@ -121,77 +120,56 @@ export function ProfileSection({ draft, patch, patchConfig }: SectionProps) {
 
 /* ---------------- Data source ---------------- */
 
-export function DataSourceSection({
-  draft,
-  patchConfig,
-}: SectionProps & { onTest?: () => void }) {
-  const { dataSource, connection } = draft.config;
+export function DataSourceSection({ draft, patchConfig }: SectionProps) {
+  const { dataSource } = draft.config;
 
-  const select = (source: DataSource) =>
-    patchConfig({
-      dataSource: source,
-      connection: source === dataSource ? connection : "Not Connected",
-    });
-
-  const test = () => {
-    patchConfig({ connection: "Connecting" });
-    window.setTimeout(() => patchConfig({ connection: "Connected" }), 900);
-  };
+  const select = (source: DataSource) => patchConfig({ dataSource: source });
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <p className="text-[13px] text-muted-foreground">
-        Where will PayFlow receive customer and account data for this client? One primary
-        operational source only.
+        Clients receive customer and account data through file uploads. Choose one source format
+        for this client.
       </p>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <ChoiceCard
-          title="CRM"
-          description="PayFlow receives customer and account records from the client's CRM system."
-          selected={dataSource === "CRM"}
-          onSelect={() => select("CRM")}
-        />
-        <ChoiceCard
-          title="ACE"
-          description="PayFlow receives customer and account records from the ACE collection platform."
-          selected={dataSource === "ACE"}
-          onSelect={() => select("ACE")}
-        />
+
+      <div>
+        <p className="text-eyebrow mb-2">Upload method</p>
+        <div className="rounded-lg border border-primary bg-accent/40 p-4 ring-1 ring-primary/25">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[13px] font-semibold text-foreground">File upload</p>
+            <StatusPill tone="info">Selected</StatusPill>
+          </div>
+          <p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">
+            Upload customer and account files manually from Accounts / Cases.
+          </p>
+        </div>
+      </div>
+
+      <div>
+        <p className="text-eyebrow mb-2">Choose file source</p>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <ChoiceCard
+            title="CRM File Upload"
+            description="Upload customer and account files exported from the client's CRM system."
+            selected={dataSource === "CRM"}
+            onSelect={() => select("CRM")}
+          />
+          <ChoiceCard
+            title="ACE File Upload"
+            description="Upload customer and account files exported from the ACE collection platform."
+            selected={dataSource === "ACE"}
+            onSelect={() => select("ACE")}
+          />
+        </div>
       </div>
 
       {dataSource && (
         <div className="rounded-lg border border-border bg-surface p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-[13px] font-semibold text-foreground">
-                {dataSource} connection
-              </p>
-              <p className="text-[11px] text-muted-foreground">
-                Connection details are confirmed with the client during technical setup.
-              </p>
-            </div>
-            <StatusPill tone={connectionTone(connection)}>{connection}</StatusPill>
-          </div>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <Field label="Environment">
-              <SelectInput value="Sandbox" options={["Sandbox", "Production"]} onChange={() => {}} />
-            </Field>
-            <Field label="Sync Frequency">
-              <SelectInput
-                value="Every 15 minutes"
-                options={["Every 15 minutes", "Hourly", "Daily"]}
-                onChange={() => {}}
-              />
-            </Field>
-          </div>
-          <div className="mt-3 flex gap-2">
-            <Btn onClick={test} disabled={connection === "Connecting"}>
-              Test Connection
-            </Btn>
-            <Btn variant="ghost" onClick={() => patchConfig({ connection: "Connection Failed" })}>
-              Simulate failure
-            </Btn>
-          </div>
+          <p className="text-[13px] font-semibold text-foreground">{dataSource} file intake</p>
+          <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
+            After client setup, use Accounts / Cases → Upload file to add daily {dataSource} files.
+            Select {dataSource} as the source before choosing each file.
+          </p>
         </div>
       )}
     </div>
@@ -458,7 +436,6 @@ export function AiGovernanceSection({ draft, patch, patchConfig }: SectionProps)
         />
       </div>
 
-      <ClientCompliance config={draft.config} patch={patchConfig} clientId={draft.clientId ?? ""} />
       <ClientOperationalRules config={draft.config} patch={patchConfig} clientId={draft.clientId ?? ""} />
 
     </div>

@@ -4,12 +4,9 @@ import { PageHeader, Panel, Btn, StatusPill, type Tone } from "@/components/payf
 import {
   ProfileSection,
   DataSourceSection,
-  MappingSection,
   BrandingSection,
   AiGovernanceSection,
   SupervisorSection,
-  mappingSummary,
-  connectionTone,
   type ClientDraft,
 } from "@/components/client-config-sections";
 import { useRole } from "@/lib/role-context";
@@ -25,7 +22,7 @@ export const Route = createFileRoute("/clients/new")({
       {
         name: "description",
         content:
-          "Guided client onboarding: profile, data source, field mapping, branding, AI mode, governance rules and supervisor permissions.",
+          "Guided client onboarding: profile, CRM or ACE file uploads, branding, AI mode, compliance rules and assigned users.",
       },
       { property: "og:title", content: "Add Client — PayFlow Collections" },
       {
@@ -42,10 +39,10 @@ export const Route = createFileRoute("/clients/new")({
 const steps = [
   "Client Profile",
   "Data Source",
-  "Data Mapping",
   "Branding & Channels",
   "AI & Governance",
   "Assigned Users",
+  "Compliance Rules",
   "Review & Activate",
 ] as const;
 
@@ -79,16 +76,10 @@ function AddClientPage() {
   const patchConfig = (p: Partial<ClientConfig>) =>
     setDraft((d) => ({ ...d, config: { ...d.config, ...p } }));
 
-  const summary = mappingSummary(draft.config);
-
   const issues: string[] = [];
   if (!draft.name.trim()) issues.push("Client name is required");
   if (!draft.config.code.trim()) issues.push("Client code is required");
-  if (!draft.config.dataSource) issues.push("A primary data source has not been selected");
-  else if (draft.config.connection !== "Connected")
-    issues.push(`${draft.config.dataSource} connection is not established`);
-  if (summary.unmapped > 0) issues.push(`${summary.unmapped} field mapping(s) are unmapped`);
-  if (summary.attention > 0) issues.push(`${summary.attention} field mapping(s) need attention`);
+  if (!draft.config.dataSource) issues.push("Select CRM or ACE file upload as the data source");
   if (!draft.config.channels.email && !draft.config.channels.sms)
     issues.push("At least one communication channel must be enabled");
   if (draft.supervisors.length === 0) issues.push("Assign at least one supervisor");
@@ -155,13 +146,13 @@ function AddClientPage() {
         <PageHeader
           breadcrumb={[{ label: "Clients", to: "/clients" }, { label: created.name }]}
           title={`${created.name} is Ready for Operations`}
-          description="Configuration saved. Customer accounts will appear once the first data sync completes."
+          description="Configuration saved. Customer accounts will appear after the first account file is uploaded."
         />
         <Panel title="Activation summary">
           <div className="flex flex-wrap gap-2">
             <StatusPill tone="success">Active</StatusPill>
             <StatusPill tone="info">{created.aiMode}</StatusPill>
-            <StatusPill>{created.config.dataSource} data source</StatusPill>
+            <StatusPill>{created.config.dataSource} file upload</StatusPill>
             <StatusPill>Supervisors: {created.supervisors.join(", ") || "None"}</StatusPill>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
@@ -234,10 +225,12 @@ function AddClientPage() {
       >
         {step === 0 && <ProfileSection {...sectionProps} />}
         {step === 1 && <DataSourceSection {...sectionProps} />}
-        {step === 2 && <MappingSection {...sectionProps} />}
-        {step === 3 && <BrandingSection {...sectionProps} />}
-        {step === 4 && <AiGovernanceSection {...sectionProps} />}
-        {step === 5 && <SupervisorSection {...sectionProps} />}
+        {step === 2 && <BrandingSection {...sectionProps} />}
+        {step === 3 && <AiGovernanceSection {...sectionProps} />}
+        {step === 4 && <SupervisorSection {...sectionProps} />}
+        {step === 5 && (
+          <ClientCompliance config={draft.config} patch={patchConfig} clientId={clientId} />
+        )}
         {step === 6 && (
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -252,16 +245,7 @@ function AddClientPage() {
               />
               <ReviewBlock
                 title="Data Source"
-                rows={[draft.config.dataSource ?? "Not selected", draft.config.connection]}
-                tone={connectionTone(draft.config.connection)}
-              />
-              <ReviewBlock
-                title="Data Mapping"
-                rows={[
-                  `${summary.mapped} Mapped`,
-                  `${summary.attention} Needs Attention`,
-                  `${summary.unmapped} Unmapped`,
-                ]}
+                rows={[draft.config.dataSource ? `${draft.config.dataSource} file upload` : "Not selected"]}
               />
               <ReviewBlock
                 title="Channels"
@@ -284,6 +268,15 @@ function AddClientPage() {
                         ]
                       : ["No client-specific governance rules configured"]
                 }
+              />
+              <ReviewBlock
+                title="Compliance Rules"
+                rows={[
+                  [draft.config.jurisdiction?.country, draft.config.jurisdiction?.state]
+                    .filter(Boolean)
+                    .join(" · ") || "Jurisdiction not set",
+                  "Mandatory protections remain selected",
+                ]}
               />
               <ReviewBlock
                 title="Supervisors"
@@ -347,11 +340,11 @@ function AddClientPage() {
 
 const stepDescriptions = [
   "Basic client information.",
-  "Select the single primary operational data source.",
-  "Map incoming client fields to PayFlow customer account fields.",
+  "Select CRM or ACE file upload as the operational data source.",
   "How customer-facing communications represent this client.",
   "How PayFlow operates collection activity for this client.",
-  "Who supervises this client, and what they can access.",
+  "Who works on this client, and what they can access.",
+  "Review the jurisdiction-based protections that apply to this client.",
   "Confirm configuration before activation.",
 ];
 
