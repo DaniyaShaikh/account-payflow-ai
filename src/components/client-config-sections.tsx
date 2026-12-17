@@ -126,52 +126,24 @@ export function DataSourceSection({ draft, patchConfig }: SectionProps) {
   const select = (source: DataSource) => patchConfig({ dataSource: source });
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <p className="text-[13px] text-muted-foreground">
-        Clients receive customer and account data through file uploads. Choose one source format
-        for this client.
+        Select the source you will use to upload customer and account data for this client.
       </p>
-
-      <div>
-        <p className="text-eyebrow mb-2">Upload method</p>
-        <div className="rounded-lg border border-primary bg-accent/40 p-4 ring-1 ring-primary/25">
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[13px] font-semibold text-foreground">File upload</p>
-            <StatusPill tone="info">Selected</StatusPill>
-          </div>
-          <p className="mt-1.5 text-[12px] leading-relaxed text-muted-foreground">
-            Upload customer and account files manually from Accounts / Cases.
-          </p>
-        </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <ChoiceCard
+          title="CRM"
+          description="Customer and account data exported from the client's CRM system."
+          selected={dataSource === "CRM"}
+          onSelect={() => select("CRM")}
+        />
+        <ChoiceCard
+          title="ACE"
+          description="Customer and account data exported from the ACE collection platform."
+          selected={dataSource === "ACE"}
+          onSelect={() => select("ACE")}
+        />
       </div>
-
-      <div>
-        <p className="text-eyebrow mb-2">Choose file source</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <ChoiceCard
-            title="CRM File Upload"
-            description="Upload customer and account files exported from the client's CRM system."
-            selected={dataSource === "CRM"}
-            onSelect={() => select("CRM")}
-          />
-          <ChoiceCard
-            title="ACE File Upload"
-            description="Upload customer and account files exported from the ACE collection platform."
-            selected={dataSource === "ACE"}
-            onSelect={() => select("ACE")}
-          />
-        </div>
-      </div>
-
-      {dataSource && (
-        <div className="rounded-lg border border-border bg-surface p-4">
-          <p className="text-[13px] font-semibold text-foreground">{dataSource} file intake</p>
-          <p className="mt-1 text-[12px] leading-relaxed text-muted-foreground">
-            After client setup, use Accounts / Cases → Upload file to add daily {dataSource} files.
-            Select {dataSource} as the source before choosing each file.
-          </p>
-        </div>
-      )}
     </div>
   );
 }
